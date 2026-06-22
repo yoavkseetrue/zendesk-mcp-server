@@ -21,3 +21,4 @@ dev = [
 
 [project.scripts]
 zendesk = "zendesk_mcp_server:main"
+zendesk-add-site = "zendesk_mcp_server.cli:add_site_main"
