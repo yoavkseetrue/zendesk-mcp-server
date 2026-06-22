@@ -136,6 +136,17 @@ def test_find_field_raises_on_multiple_matches():
     ])
     with pytest.raises(ValueError, match="42.*99"):
         client.find_ticket_field_by_name("Customer Site")
+
+
+def test_find_field_lists_available_titles_on_no_match():
+    client = make_client([
+        {"ticket_fields": [
+            {"id": 1, "type": "tagger", "title": "Airport code"},
+            {"id": 2, "type": "tagger", "title": "Country"},
+        ]}
+    ])
+    with pytest.raises(ValueError, match="Airport code.*Country|Country.*Airport code"):
+        client.find_ticket_field_by_name("Customer Site")
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -171,7 +182,13 @@ In `src/zendesk_mcp_server/zendesk_client.py`, add this method to `ZendeskClient
             and (f.get('title') or '').strip().lower() == target
         ]
         if not matches:
-            raise ValueError(f'no tagger field titled "{name}"')
+            available = sorted(
+                {(f.get('title') or '') for f in fields if f.get('type') == 'tagger'}
+            )
+            listed = ', '.join(repr(t) for t in available) if available else '(none)'
+            raise ValueError(
+                f'no tagger field titled "{name}"; available tagger fields: {listed}'
+            )
         if len(matches) > 1:
             ids = ', '.join(str(f['id']) for f in matches)
             raise ValueError(
@@ -187,7 +204,7 @@ Run:
 ```bash
 cd /home/yoavk/zendesk-mcp-server && uv run pytest tests/test_zendesk_client_fields.py -q
 ```
-Expected: PASS (5 passed).
+Expected: PASS (6 passed).
 
 - [ ] **Step 5: Commit**
 
@@ -304,7 +321,7 @@ Run:
 ```bash
 cd /home/yoavk/zendesk-mcp-server && uv run pytest tests/test_zendesk_client_fields.py -q
 ```
-Expected: PASS (8 passed).
+Expected: PASS (9 passed).
 
 - [ ] **Step 5: Commit**
 
@@ -363,7 +380,7 @@ from dotenv import load_dotenv
 
 from .zendesk_client import ZendeskClient
 
-DEFAULT_FIELD_NAME = "Customer Site"
+DEFAULT_FIELD_NAME = "Airport code"  # verified customer-site tagger field (id 360025231317)
 
 
 def slugify(name: str) -> str:
@@ -461,7 +478,7 @@ def test_add_site_main_happy_path(monkeypatch, capsys):
 
         def find_ticket_field_by_name(self, name):
             captured["field_name"] = name
-            return {"id": 42, "title": "Customer Site"}
+            return {"id": 360025231317, "title": "Airport code"}
 
         def add_field_option(self, field_id, name, value=None):
             captured["add"] = (field_id, name, value)
@@ -475,8 +492,8 @@ def test_add_site_main_happy_path(monkeypatch, capsys):
     rc = cli.add_site_main(["Acme Corp"])
 
     assert rc == 0
-    assert captured["field_name"] == "Customer Site"
-    assert captured["add"] == (42, "Acme Corp", "acme_corp")
+    assert captured["field_name"] == "Airport code"
+    assert captured["add"] == (360025231317, "Acme Corp", "acme_corp")
     out = capsys.readouterr().out
     assert 'Added "Acme Corp"' in out
     assert "id: 500" in out
@@ -558,7 +575,7 @@ Run:
 ```bash
 cd /home/yoavk/zendesk-mcp-server && uv run pytest -q
 ```
-Expected: PASS (all tests green — 15 total: 8 client + 7 CLI).
+Expected: PASS (all tests green — 16 total: 9 client + 7 CLI).
 
 - [ ] **Step 5: Commit**
 
@@ -577,13 +594,13 @@ git commit -m "feat: register zendesk-add-site console script"
 
 - [ ] **Step 1: Manual smoke test against real Zendesk (requires valid .env)**
 
-With a real `.env` present (`ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, `ZENDESK_API_KEY`), run a dry check first by listing — there is no list command, so instead pick a clearly-test site name and run:
+With a real `.env` present (`ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, `ZENDESK_API_KEY`), pick a clearly-test site name and run (the default field title `"Airport code"` is already correct, so no `--field-name` is needed):
 ```bash
 cd /home/yoavk/zendesk-mcp-server
-uv run zendesk-add-site "ZZ Test Site $(date +%s)" --field-name "Customer Site"
+uv run zendesk-add-site "ZZTEST$(date +%s)"
 ```
-Expected: prints `Added "ZZ Test Site ..." (value: ..., id: ...) to field "Customer Site" (id: ...)`. Confirm in the Zendesk admin UI that the option appears, then delete it from the UI.
-If the real field is titled something other than "Customer Site", pass the correct `--field-name`; the error message from a wrong name will tell you no tagger field matched.
+Expected: prints `Added "ZZTEST..." (value: zztest..., id: ...) to field "Airport code" (id: 360025231317)`. Confirm in the Zendesk admin UI that the option appears under the "Airport code" field, then delete it from the UI.
+If you ever target a differently-titled field and get the name wrong, the error message lists the available tagger field titles so you can correct it.
 
 - [ ] **Step 2: Add a usage section to README.md**
 
@@ -592,15 +609,15 @@ Append to `README.md`:
 ## Adding a customer-site dropdown option
 
 The `zendesk-add-site` command adds a new option to a tagger (dropdown) ticket
-field, found by its title at runtime (default title: "Customer Site", overridable
-with `--field-name` or the `ZENDESK_SITE_FIELD_NAME` env var):
+field, found by its title at runtime (default title: "Airport code", the customer-site
+field; overridable with `--field-name` or the `ZENDESK_SITE_FIELD_NAME` env var):
 
 ```bash
-uv run zendesk-add-site "Acme Corp"
+uv run zendesk-add-site "JFK"
 # custom value (tag) instead of the auto-generated slug:
-uv run zendesk-add-site "Acme Corp" --value acme_corp_us
+uv run zendesk-add-site "JFK" --value jfk_terminal4
 # a differently-titled field:
-uv run zendesk-add-site "Acme Corp" --field-name "Client Site"
+uv run zendesk-add-site "JFK" --field-name "Some Other Dropdown"
 ```
 
 Adding a name that already exists (by name or value) is refused with an error.

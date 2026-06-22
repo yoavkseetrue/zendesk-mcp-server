@@ -6,9 +6,10 @@
 ## Problem
 
 The Zendesk instance has a custom dropdown (tagger) ticket field used to select a
-customer site. Adding a new customer site today means editing the field's options
-through the Zendesk admin UI. We want a fast, scriptable way to add a new site from
-the terminal.
+customer site. This field is titled **"Airport code"** (field id `360025231317`,
+verified live — it holds ~83 site options). Adding a new customer site today means
+editing the field's options through the Zendesk admin UI. We want a fast, scriptable
+way to add a new site from the terminal.
 
 ## Goal
 
@@ -36,7 +37,9 @@ place. The new client methods are also reusable if MCP tools are ever desired la
   case-insensitively.
 - Returns the single matching field dict.
 - Raises a clear `ValueError`:
-  - on **zero** matches: `no tagger field titled "<name>"`.
+  - on **zero** matches: `no tagger field titled "<name>"`, followed by the list of
+    available tagger field titles to aid discovery (guessing the wrong title is the
+    most likely real-world snag).
   - on **multiple** matches: message listing the matching field IDs so the caller can
     disambiguate.
 
@@ -54,12 +57,12 @@ place. The new client methods are also reusable if MCP tools are ever desired la
 
 Usage:
 ```
-zendesk-add-site "Acme Corp" [--value acme_corp] [--field-name "Customer Site"]
+zendesk-add-site "JFK" [--value jfk] [--field-name "Airport code"]
 ```
 
 Behavior:
 - `--field-name` defaults to env var `ZENDESK_SITE_FIELD_NAME`, falling back to the
-  literal `"Customer Site"`.
+  literal `"Airport code"` (the verified customer-site field title).
 - `--value`, if omitted, is auto-generated as a slug from the site name: lowercase,
   any run of non-alphanumeric characters collapsed to a single underscore, leading and
   trailing underscores stripped. Example: `"Acme Corp!"` → `acme_corp`. The value is
@@ -68,7 +71,7 @@ Behavior:
   required env vars (`ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, `ZENDESK_API_KEY`).
 - Calls `find_ticket_field_by_name` then `add_field_option`.
 - On success prints, e.g.:
-  `Added "Acme Corp" (value: acme_corp, id: 98765) to field "Customer Site" (id: 123456)`
+  `Added "JFK" (value: jfk, id: 98765) to field "Airport code" (id: 360025231317)`
   and exits 0.
 - On any error (missing env, field not found, ambiguous field, duplicate option, API
   failure) prints a single-line message to stderr and exits non-zero.
