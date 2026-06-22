@@ -269,6 +269,42 @@ class ZendeskClient:
         with urllib.request.urlopen(req) as resp:
             return json.loads(resp.read().decode())
 
+    def find_ticket_field_by_name(self, name: str) -> Dict[str, Any]:
+        """Find the single tagger (dropdown) ticket field whose title matches `name`.
+
+        Matches case-insensitively. Raises ValueError if zero or more than one
+        matching tagger field exists.
+        """
+        fields: List[Dict[str, Any]] = []
+        path = '/ticket_fields.json'
+        while path:
+            data = self._api_get(path)
+            fields.extend(data.get('ticket_fields', []))
+            next_page = data.get('next_page')
+            path = next_page.replace(self.base_url, '') if next_page else None
+
+        target = name.strip().lower()
+        matches = [
+            f for f in fields
+            if f.get('type') == 'tagger'
+            and (f.get('title') or '').strip().lower() == target
+        ]
+        if not matches:
+            available = sorted(
+                {(f.get('title') or '') for f in fields if f.get('type') == 'tagger'}
+            )
+            listed = ', '.join(repr(t) for t in available) if available else '(none)'
+            raise ValueError(
+                f'no tagger field titled "{name}"; available tagger fields: {listed}'
+            )
+        if len(matches) > 1:
+            ids = ', '.join(str(f['id']) for f in matches)
+            raise ValueError(
+                f'multiple tagger fields titled "{name}" (ids: {ids}); '
+                'rename or remove the duplicate'
+            )
+        return matches[0]
+
     def list_sections(self) -> List[Dict[str, Any]]:
         """List all Help Center sections."""
         try:
