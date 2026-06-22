@@ -120,3 +120,17 @@ def test_add_field_option_rejects_duplicate_value():
     )
     with pytest.raises(ValueError, match='already exists'):
         client.add_field_option(42, "Acme Corp", "acme_corp")
+
+
+def test_find_field_paginates_across_pages():
+    client = make_client([
+        {
+            "ticket_fields": [{"id": 1, "type": "tagger", "title": "Other"}],
+            "next_page": "https://example.zendesk.com/api/v2/ticket_fields.json?page=2",
+        },
+        {
+            "ticket_fields": [{"id": 2, "type": "tagger", "title": "Airport code"}],
+        },
+    ])
+    field = client.find_ticket_field_by_name("Airport code")
+    assert field["id"] == 2
