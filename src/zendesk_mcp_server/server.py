@@ -258,7 +258,52 @@ async def handle_list_tools() -> list[types.Tool]:
                 },
                 "required": ["ticket_id"]
             }
-        )
+        ),
+        types.Tool(
+            name="list_sections",
+            description="List all Zendesk Help Center sections (use to get section IDs before creating articles)",
+            inputSchema={"type": "object", "properties": {}, "required": []}
+        ),
+        types.Tool(
+            name="get_article",
+            description="Retrieve a single Zendesk Help Center article by its ID",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "article_id": {"type": "integer", "description": "The ID of the article to retrieve"}
+                },
+                "required": ["article_id"]
+            }
+        ),
+        types.Tool(
+            name="create_article",
+            description="Create a new Zendesk Help Center article in a section",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "section_id": {"type": "integer", "description": "The section to create the article in (use list_sections to find IDs)"},
+                    "title": {"type": "string", "description": "Article title"},
+                    "body": {"type": "string", "description": "Article body HTML"},
+                    "locale": {"type": "string", "description": "Locale code, e.g. en-us", "default": "en-us"},
+                    "draft": {"type": "boolean", "description": "Save as draft (true) or publish immediately (false)", "default": False}
+                },
+                "required": ["section_id", "title", "body"]
+            }
+        ),
+        types.Tool(
+            name="update_article",
+            description="Update the title, body, or draft status of an existing Zendesk Help Center article",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "article_id": {"type": "integer", "description": "The ID of the article to update"},
+                    "title": {"type": "string", "description": "New article title"},
+                    "body": {"type": "string", "description": "New article body HTML"},
+                    "draft": {"type": "boolean", "description": "True to unpublish (draft), False to publish"}
+                },
+                "required": ["article_id"]
+            }
+        ),
     ]
 
 
@@ -365,6 +410,45 @@ async def handle_call_tool(
             return [types.TextContent(
                 type="text",
                 text=json.dumps({"message": "Ticket updated successfully", "ticket": updated}, indent=2)
+            )]
+
+        elif name == "list_sections":
+            sections = zendesk_client.list_sections()
+            return [types.TextContent(type="text", text=json.dumps(sections, indent=2))]
+
+        elif name == "get_article":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            article = zendesk_client.get_article(arguments["article_id"])
+            return [types.TextContent(type="text", text=json.dumps(article, indent=2))]
+
+        elif name == "create_article":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            article = zendesk_client.create_article(
+                section_id=arguments["section_id"],
+                title=arguments["title"],
+                body=arguments["body"],
+                locale=arguments.get("locale", "en-us"),
+                draft=arguments.get("draft", False),
+            )
+            return [types.TextContent(
+                type="text",
+                text=json.dumps({"message": "Article created successfully", "article": article}, indent=2)
+            )]
+
+        elif name == "update_article":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            article = zendesk_client.update_article(
+                article_id=arguments["article_id"],
+                title=arguments.get("title"),
+                body=arguments.get("body"),
+                draft=arguments.get("draft"),
+            )
+            return [types.TextContent(
+                type="text",
+                text=json.dumps({"message": "Article updated successfully", "article": article}, indent=2)
             )]
 
         else:

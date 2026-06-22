@@ -243,6 +243,141 @@ class ZendeskClient:
         except Exception as e:
             raise Exception(f"Failed to get latest tickets: {str(e)}")
 
+    def _api_get(self, path: str) -> Any:
+        url = f"{self.base_url}{path}"
+        req = urllib.request.Request(url)
+        req.add_header('Authorization', self.auth_header)
+        req.add_header('Content-Type', 'application/json')
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read().decode())
+
+    def _api_post(self, path: str, payload: Dict[str, Any]) -> Any:
+        url = f"{self.base_url}{path}"
+        data = json.dumps(payload).encode()
+        req = urllib.request.Request(url, data=data, method='POST')
+        req.add_header('Authorization', self.auth_header)
+        req.add_header('Content-Type', 'application/json')
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read().decode())
+
+    def _api_put(self, path: str, payload: Dict[str, Any]) -> Any:
+        url = f"{self.base_url}{path}"
+        data = json.dumps(payload).encode()
+        req = urllib.request.Request(url, data=data, method='PUT')
+        req.add_header('Authorization', self.auth_header)
+        req.add_header('Content-Type', 'application/json')
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read().decode())
+
+    def list_sections(self) -> List[Dict[str, Any]]:
+        """List all Help Center sections."""
+        try:
+            data = self._api_get('/help_center/sections.json')
+            return [
+                {
+                    'id': s['id'],
+                    'name': s['name'],
+                    'description': s.get('description'),
+                    'category_id': s.get('category_id'),
+                    'locale': s.get('locale'),
+                    'html_url': s.get('html_url'),
+                }
+                for s in data.get('sections', [])
+            ]
+        except Exception as e:
+            raise Exception(f"Failed to list sections: {str(e)}")
+
+    def get_article(self, article_id: int) -> Dict[str, Any]:
+        """Get a single Help Center article by ID."""
+        try:
+            data = self._api_get(f'/help_center/articles/{article_id}.json')
+            a = data['article']
+            return {
+                'id': a['id'],
+                'title': a['title'],
+                'body': a.get('body'),
+                'section_id': a.get('section_id'),
+                'locale': a.get('locale'),
+                'draft': a.get('draft'),
+                'html_url': a.get('html_url'),
+                'created_at': a.get('created_at'),
+                'updated_at': a.get('updated_at'),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to get article {article_id}: {str(e)}")
+
+    def create_article(
+        self,
+        section_id: int,
+        title: str,
+        body: str,
+        locale: str = 'en-us',
+        draft: bool = False,
+    ) -> Dict[str, Any]:
+        """Create a new Help Center article in a section."""
+        try:
+            payload = {
+                'article': {
+                    'title': title,
+                    'body': body,
+                    'locale': locale,
+                    'draft': draft,
+                }
+            }
+            data = self._api_post(
+                f'/help_center/sections/{section_id}/articles.json', payload
+            )
+            a = data['article']
+            return {
+                'id': a['id'],
+                'title': a['title'],
+                'body': a.get('body'),
+                'section_id': a.get('section_id'),
+                'locale': a.get('locale'),
+                'draft': a.get('draft'),
+                'html_url': a.get('html_url'),
+                'created_at': a.get('created_at'),
+                'updated_at': a.get('updated_at'),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to create article in section {section_id}: {str(e)}")
+
+    def update_article(
+        self,
+        article_id: int,
+        title: str | None = None,
+        body: str | None = None,
+        draft: bool | None = None,
+    ) -> Dict[str, Any]:
+        """Update an existing Help Center article."""
+        try:
+            fields: Dict[str, Any] = {}
+            if title is not None:
+                fields['title'] = title
+            if body is not None:
+                fields['body'] = body
+            if draft is not None:
+                fields['draft'] = draft
+            if not fields:
+                raise ValueError("At least one of title, body, or draft must be provided.")
+            data = self._api_put(
+                f'/help_center/articles/{article_id}.json', {'article': fields}
+            )
+            a = data['article']
+            return {
+                'id': a['id'],
+                'title': a['title'],
+                'body': a.get('body'),
+                'section_id': a.get('section_id'),
+                'locale': a.get('locale'),
+                'draft': a.get('draft'),
+                'html_url': a.get('html_url'),
+                'created_at': a.get('created_at'),
+                'updated_at': a.get('updated_at'),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to update article {article_id}: {str(e)}")
+
     def get_all_articles(self) -> Dict[str, Any]:
         """
         Fetch help center articles as knowledge base.
