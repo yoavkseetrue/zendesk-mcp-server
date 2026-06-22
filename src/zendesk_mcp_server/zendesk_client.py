@@ -305,6 +305,34 @@ class ZendeskClient:
             )
         return matches[0]
 
+    def add_field_option(
+        self, field_id: int, name: str, value: str | None = None
+    ) -> Dict[str, Any]:
+        """Add a new option to a tagger ticket field.
+
+        Reads existing options first and refuses to add a duplicate (same name,
+        case-insensitive, or same value). Returns the created option dict.
+        """
+        data = self._api_get(f'/ticket_fields/{field_id}.json')
+        field = data.get('ticket_field', data)
+        existing = field.get('custom_field_options') or []
+
+        name_l = name.strip().lower()
+        for opt in existing:
+            if (opt.get('name') or '').strip().lower() == name_l:
+                raise ValueError(f'an option named "{name}" already exists')
+            if value and opt.get('value') == value:
+                raise ValueError(f'an option with value "{value}" already exists')
+
+        option: Dict[str, Any] = {'name': name}
+        if value:
+            option['value'] = value
+        result = self._api_post(
+            f'/ticket_fields/{field_id}/options.json',
+            {'custom_field_option': option},
+        )
+        return result.get('custom_field_option', result)
+
     def list_sections(self) -> List[Dict[str, Any]]:
         """List all Help Center sections."""
         try:
