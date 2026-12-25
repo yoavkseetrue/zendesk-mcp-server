@@ -160,3 +160,20 @@ Update fields on an existing Zendesk ticket (e.g., status, priority, assignee)
   - `tags` (array[string], optional)
   - `custom_fields` (array[object], optional)
   - `due_at` (string, optional): ISO8601 datetime
+
+## Adding a customer-site dropdown option
+
+The `zendesk-add-site` command adds a new option to a tagger (dropdown) ticket
+field, found by its title at runtime (default title: "Airport code", the customer-site
+field; overridable with `--field-name` or the `ZENDESK_SITE_FIELD_NAME` env var):
+
+```bash
+uv run zendesk-add-site "JFK"
+# custom value (tag) instead of the auto-generated slug:
+uv run zendesk-add-site "JFK" --value jfk_terminal4
+# a differently-titled field:
+uv run zendesk-add-site "JFK" --field-name "Some Other Dropdown"
+```
+
+Adding a name that already exists (by name or value) is refused with an error.
+If the field title isn't found, the error lists the available tagger field titles.

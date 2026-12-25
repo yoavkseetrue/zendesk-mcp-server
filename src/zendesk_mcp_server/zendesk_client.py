@@ -243,6 +243,96 @@ class ZendeskClient:
         except Exception as e:
             raise Exception(f"Failed to get latest tickets: {str(e)}")
 
+    def _api_get(self, path: str) -> Any:
+        url = f"{self.base_url}{path}"
+        req = urllib.request.Request(url)
+        req.add_header('Authorization', self.auth_header)
+        req.add_header('Content-Type', 'application/json')
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read().decode())
+
+    def _api_post(self, path: str, payload: Dict[str, Any]) -> Any:
+        url = f"{self.base_url}{path}"
+        data = json.dumps(payload).encode()
+        req = urllib.request.Request(url, data=data, method='POST')
+        req.add_header('Authorization', self.auth_header)
+        req.add_header('Content-Type', 'application/json')
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read().decode())
+
+    def _api_put(self, path: str, payload: Dict[str, Any]) -> Any:
+        url = f"{self.base_url}{path}"
+        data = json.dumps(payload).encode()
+        req = urllib.request.Request(url, data=data, method='PUT')
+        req.add_header('Authorization', self.auth_header)
+        req.add_header('Content-Type', 'application/json')
+        with urllib.request.urlopen(req) as resp:
+            return json.loads(resp.read().decode())
+
+    def find_ticket_field_by_name(self, name: str) -> Dict[str, Any]:
+        """Find the single tagger (dropdown) ticket field whose title matches `name`.
+
+        Matches case-insensitively. Raises ValueError if zero or more than one
+        matching tagger field exists.
+        """
+        fields: List[Dict[str, Any]] = []
+        path = '/ticket_fields.json'
+        while path:
+            data = self._api_get(path)
+            fields.extend(data.get('ticket_fields', []))
+            next_page = data.get('next_page')
+            path = next_page.replace(self.base_url, '') if next_page else None
+
+        target = name.strip().lower()
+        matches = [
+            f for f in fields
+            if f.get('type') == 'tagger'
+            and (f.get('title') or '').strip().lower() == target
+        ]
+        if not matches:
+            available = sorted(
+                {(f.get('title') or '') for f in fields if f.get('type') == 'tagger'}
+            )
+            listed = ', '.join(repr(t) for t in available) if available else '(none)'
+            raise ValueError(
+                f'no tagger field titled "{name}"; available tagger fields: {listed}'
+            )
+        if len(matches) > 1:
+            ids = ', '.join(str(f['id']) for f in matches)
+            raise ValueError(
+                f'multiple tagger fields titled "{name}" (ids: {ids}); '
+                'rename or remove the duplicate'
+            )
+        return matches[0]
+
+    def add_field_option(
+        self, field_id: int, name: str, value: str | None = None
+    ) -> Dict[str, Any]:
+        """Add a new option to a tagger ticket field.
+
+        Reads existing options first and refuses to add a duplicate (same name,
+        case-insensitive, or same value). Returns the created option dict.
+        """
+        data = self._api_get(f'/ticket_fields/{field_id}.json')
+        field = data.get('ticket_field', data)
+        existing = field.get('custom_field_options') or []
+
+        name_l = name.strip().lower()
+        for opt in existing:
+            if (opt.get('name') or '').strip().lower() == name_l:
+                raise ValueError(f'an option named "{name}" already exists')
+            if value and opt.get('value') == value:
+                raise ValueError(f'an option with value "{value}" already exists')
+
+        option: Dict[str, Any] = {'name': name}
+        if value:
+            option['value'] = value
+        result = self._api_post(
+            f'/ticket_fields/{field_id}/options.json',
+            {'custom_field_option': option},
+        )
+        return result.get('custom_field_option', result)
+
     def _get_json(self, path: str) -> Dict[str, Any]:
         """
         Perform a direct authenticated GET against the Zendesk REST API and
