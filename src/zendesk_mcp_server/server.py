@@ -240,6 +240,133 @@ async def handle_list_tools() -> list[types.Tool]:
             }
         ),
         types.Tool(
+            name="list_triggers",
+            description="List Zendesk triggers (business rules that fire on ticket create/update)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "active": {"type": "boolean", "description": "If true, only return active triggers"}
+                },
+                "required": []
+            }
+        ),
+        types.Tool(
+            name="get_trigger",
+            description="Retrieve a single Zendesk trigger by its ID",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "trigger_id": {"type": "integer", "description": "The ID of the trigger to retrieve"}
+                },
+                "required": ["trigger_id"]
+            }
+        ),
+        types.Tool(
+            name="list_automations",
+            description="List Zendesk automations (business rules that run on a time-based schedule)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "active": {"type": "boolean", "description": "If true, only return active automations"}
+                },
+                "required": []
+            }
+        ),
+        types.Tool(
+            name="get_automation",
+            description="Retrieve a single Zendesk automation by its ID",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "automation_id": {"type": "integer", "description": "The ID of the automation to retrieve"}
+                },
+                "required": ["automation_id"]
+            }
+        ),
+        types.Tool(
+            name="create_trigger",
+            description="Create a new Zendesk trigger (business rule that fires on ticket create/update)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Trigger title"},
+                    "conditions": {
+                        "type": "object",
+                        "description": "Dict with 'all' and/or 'any' lists of condition objects, e.g. {\"all\": [{\"field\": \"update_type\", \"operator\": \"is\", \"value\": \"Create\"}]}"
+                    },
+                    "actions": {
+                        "type": "array",
+                        "items": {"type": "object"},
+                        "description": "List of action objects, e.g. [{\"field\": \"priority\", \"value\": \"normal\"}]"
+                    },
+                    "active": {"type": "boolean", "description": "Whether the trigger should be active on creation (default true)"}
+                },
+                "required": ["title", "conditions", "actions"]
+            }
+        ),
+        types.Tool(
+            name="list_sla_policies",
+            description="List Zendesk SLA policies (first-reply/next-reply/resolution time targets per condition)",
+            inputSchema={
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        ),
+        types.Tool(
+            name="get_sla_policy",
+            description="Retrieve a single Zendesk SLA policy by its ID",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "sla_policy_id": {"type": "integer", "description": "The ID of the SLA policy to retrieve"}
+                },
+                "required": ["sla_policy_id"]
+            }
+        ),
+        types.Tool(
+            name="get_ticket_metrics",
+            description="Retrieve the SLA/metrics record for a single ticket (reply times, SLA policy applied, breach status)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "ticket_id": {"type": "integer", "description": "The ID of the ticket to get metrics for"}
+                },
+                "required": ["ticket_id"]
+            }
+        ),
+        types.Tool(
+            name="reorder_sla_policies",
+            description="Reorder Zendesk SLA policies (evaluated top to bottom; put most-specific filters first so they aren't shadowed by broader ones)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "sla_policy_ids": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "description": "Full list of SLA policy IDs in the desired order (most specific first)"
+                    }
+                },
+                "required": ["sla_policy_ids"]
+            }
+        ),
+        types.Tool(
+            name="update_sla_policy",
+            description="Replace the policy_metrics targets on an existing Zendesk SLA policy",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "sla_policy_id": {"type": "integer", "description": "The ID of the SLA policy to update"},
+                    "policy_metrics": {
+                        "type": "array",
+                        "items": {"type": "object"},
+                        "description": "Full replacement list of policy metric objects (priority, metric, target, business_hours)"
+                    }
+                },
+                "required": ["sla_policy_id", "policy_metrics"]
+            }
+        ),
+        types.Tool(
             name="update_ticket",
             description="Update fields on an existing Zendesk ticket (e.g., status, priority, assignee_id)",
             inputSchema={
@@ -258,7 +385,74 @@ async def handle_list_tools() -> list[types.Tool]:
                 },
                 "required": ["ticket_id"]
             }
-        )
+        ),
+        types.Tool(
+            name="list_user_segments",
+            description="List Zendesk Help Center user segments (used to restrict section/article visibility to specific customers)",
+            inputSchema={"type": "object", "properties": {}, "required": []}
+        ),
+        types.Tool(
+            name="create_user_segment",
+            description="Create a Zendesk Help Center user segment to restrict section/article visibility (e.g. to a specific customer organization)",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Segment name"},
+                    "organization_ids": {"type": "array", "items": {"type": "integer"}, "description": "Restrict to users belonging to these organization IDs"},
+                    "tags": {"type": "array", "items": {"type": "string"}, "description": "Restrict to users with these tags"},
+                    "user_type": {"type": "string", "description": "'signed_in_users' (required for org/tag/group restriction) or 'everybody'", "default": "signed_in_users"},
+                    "group_ids": {"type": "array", "items": {"type": "integer"}, "description": "Restrict to users in these organization groups"}
+                },
+                "required": ["name"]
+            }
+        ),
+        types.Tool(
+            name="list_sections",
+            description="List all Zendesk Help Center sections (use to get section IDs before creating articles)",
+            inputSchema={"type": "object", "properties": {}, "required": []}
+        ),
+        types.Tool(
+            name="get_article",
+            description="Retrieve a single Zendesk Help Center article by its ID",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "article_id": {"type": "integer", "description": "The ID of the article to retrieve"}
+                },
+                "required": ["article_id"]
+            }
+        ),
+        types.Tool(
+            name="create_article",
+            description="Create a new Zendesk Help Center article in a section",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "section_id": {"type": "integer", "description": "The section to create the article in (use list_sections to find IDs)"},
+                    "title": {"type": "string", "description": "Article title"},
+                    "body": {"type": "string", "description": "Article body HTML"},
+                    "locale": {"type": "string", "description": "Locale code, e.g. en-us", "default": "en-us"},
+                    "draft": {"type": "boolean", "description": "Save as draft (true) or publish immediately (false)", "default": False}
+                },
+                "required": ["section_id", "title", "body"]
+            }
+        ),
+        types.Tool(
+            name="update_article",
+            description="Update the title, body, or draft status of an existing Zendesk Help Center article",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "article_id": {"type": "integer", "description": "The ID of the article to update"},
+                    "title": {"type": "string", "description": "New article title"},
+                    "body": {"type": "string", "description": "New article body HTML"},
+                    "draft": {"type": "boolean", "description": "True to unpublish (draft), False to publish"},
+                    "label_names": {"type": "array", "items": {"type": "string"}, "description": "Full replacement list of label names for the article (not additive)"},
+                    "user_segment_id": {"type": "integer", "description": "Restrict visibility to this user segment (use list_user_segments/create_user_segment to find or create one)"}
+                },
+                "required": ["article_id"]
+            }
+        ),
     ]
 
 
@@ -354,6 +548,102 @@ async def handle_call_tool(
                     text=json.dumps({"content_type": content_type, "data_base64": result["data"]})
                 )]
 
+        elif name == "list_triggers":
+            active = arguments.get("active") if arguments else None
+            result = zendesk_client.list_triggers(active=active)
+            return [types.TextContent(
+                type="text",
+                text=json.dumps(result, indent=2)
+            )]
+
+        elif name == "get_trigger":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            result = zendesk_client.get_trigger(arguments["trigger_id"])
+            return [types.TextContent(
+                type="text",
+                text=json.dumps(result, indent=2)
+            )]
+
+        elif name == "list_automations":
+            active = arguments.get("active") if arguments else None
+            result = zendesk_client.list_automations(active=active)
+            return [types.TextContent(
+                type="text",
+                text=json.dumps(result, indent=2)
+            )]
+
+        elif name == "get_automation":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            result = zendesk_client.get_automation(arguments["automation_id"])
+            return [types.TextContent(
+                type="text",
+                text=json.dumps(result, indent=2)
+            )]
+
+        elif name == "create_trigger":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            title = arguments.get("title")
+            conditions = arguments.get("conditions")
+            actions = arguments.get("actions")
+            if not title or conditions is None or actions is None:
+                raise ValueError("title, conditions, and actions are required")
+            active = arguments.get("active", True)
+            created = zendesk_client.create_trigger(
+                title=title, conditions=conditions, actions=actions, active=active
+            )
+            return [types.TextContent(
+                type="text",
+                text=json.dumps({"message": "Trigger created successfully", "trigger": created}, indent=2)
+            )]
+
+        elif name == "list_sla_policies":
+            result = zendesk_client.list_sla_policies()
+            return [types.TextContent(
+                type="text",
+                text=json.dumps(result, indent=2)
+            )]
+
+        elif name == "get_sla_policy":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            result = zendesk_client.get_sla_policy(arguments["sla_policy_id"])
+            return [types.TextContent(
+                type="text",
+                text=json.dumps(result, indent=2)
+            )]
+
+        elif name == "get_ticket_metrics":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            result = zendesk_client.get_ticket_metrics(arguments["ticket_id"])
+            return [types.TextContent(
+                type="text",
+                text=json.dumps(result, indent=2)
+            )]
+
+        elif name == "reorder_sla_policies":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            result = zendesk_client.reorder_sla_policies(arguments["sla_policy_ids"])
+            return [types.TextContent(
+                type="text",
+                text=json.dumps(result, indent=2)
+            )]
+
+        elif name == "update_sla_policy":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            result = zendesk_client.update_sla_policy(
+                arguments["sla_policy_id"], arguments["policy_metrics"]
+            )
+            return [types.TextContent(
+                type="text",
+                text=json.dumps(result, indent=2)
+            )]
+
         elif name == "update_ticket":
             if not arguments:
                 raise ValueError("Missing arguments")
@@ -365,6 +655,66 @@ async def handle_call_tool(
             return [types.TextContent(
                 type="text",
                 text=json.dumps({"message": "Ticket updated successfully", "ticket": updated}, indent=2)
+            )]
+
+        elif name == "list_user_segments":
+            result = zendesk_client.list_user_segments()
+            return [types.TextContent(type="text", text=json.dumps(result, indent=2))]
+
+        elif name == "create_user_segment":
+            if not arguments or not arguments.get("name"):
+                raise ValueError("name is required")
+            result = zendesk_client.create_user_segment(
+                name=arguments["name"],
+                organization_ids=arguments.get("organization_ids"),
+                tags=arguments.get("tags"),
+                user_type=arguments.get("user_type", "signed_in_users"),
+                group_ids=arguments.get("group_ids"),
+            )
+            return [types.TextContent(
+                type="text",
+                text=json.dumps({"message": "User segment created successfully", "user_segment": result}, indent=2)
+            )]
+
+        elif name == "list_sections":
+            sections = zendesk_client.list_sections()
+            return [types.TextContent(type="text", text=json.dumps(sections, indent=2))]
+
+        elif name == "get_article":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            article = zendesk_client.get_article(arguments["article_id"])
+            return [types.TextContent(type="text", text=json.dumps(article, indent=2))]
+
+        elif name == "create_article":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            article = zendesk_client.create_article(
+                section_id=arguments["section_id"],
+                title=arguments["title"],
+                body=arguments["body"],
+                locale=arguments.get("locale", "en-us"),
+                draft=arguments.get("draft", False),
+            )
+            return [types.TextContent(
+                type="text",
+                text=json.dumps({"message": "Article created successfully", "article": article}, indent=2)
+            )]
+
+        elif name == "update_article":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            article = zendesk_client.update_article(
+                article_id=arguments["article_id"],
+                title=arguments.get("title"),
+                body=arguments.get("body"),
+                draft=arguments.get("draft"),
+                label_names=arguments.get("label_names"),
+                user_segment_id=arguments.get("user_segment_id"),
+            )
+            return [types.TextContent(
+                type="text",
+                text=json.dumps({"message": "Article updated successfully", "article": article}, indent=2)
             )]
 
         else:

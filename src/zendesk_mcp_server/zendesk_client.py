@@ -243,6 +243,414 @@ class ZendeskClient:
         except Exception as e:
             raise Exception(f"Failed to get latest tickets: {str(e)}")
 
+    def _get_json(self, path: str) -> Dict[str, Any]:
+        """
+        Perform a direct authenticated GET against the Zendesk REST API and
+        return the parsed JSON body.
+        """
+        url = f"{self.base_url}/{path}"
+        req = urllib.request.Request(url)
+        req.add_header('Authorization', self.auth_header)
+        req.add_header('Content-Type', 'application/json')
+        try:
+            with urllib.request.urlopen(req) as response:
+                return json.loads(response.read().decode())
+        except urllib.error.HTTPError as e:
+            error_body = e.read().decode() if e.fp else "No response body"
+            raise Exception(f"Failed to GET {path}: HTTP {e.code} - {e.reason}. {error_body}")
+
+    def _post_json(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Perform a direct authenticated POST against the Zendesk REST API and
+        return the parsed JSON body.
+        """
+        url = f"{self.base_url}/{path}"
+        data = json.dumps(body).encode()
+        req = urllib.request.Request(url, data=data, method='POST')
+        req.add_header('Authorization', self.auth_header)
+        req.add_header('Content-Type', 'application/json')
+        try:
+            with urllib.request.urlopen(req) as response:
+                return json.loads(response.read().decode())
+        except urllib.error.HTTPError as e:
+            error_body = e.read().decode() if e.fp else "No response body"
+            raise Exception(f"Failed to POST {path}: HTTP {e.code} - {e.reason}. {error_body}")
+
+    def _put_json(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Perform a direct authenticated PUT against the Zendesk REST API and
+        return the parsed JSON body.
+        """
+        url = f"{self.base_url}/{path}"
+        data = json.dumps(body).encode()
+        req = urllib.request.Request(url, data=data, method='PUT')
+        req.add_header('Authorization', self.auth_header)
+        req.add_header('Content-Type', 'application/json')
+        try:
+            with urllib.request.urlopen(req) as response:
+                body_text = response.read().decode()
+                return json.loads(body_text) if body_text else {}
+        except urllib.error.HTTPError as e:
+            error_body = e.read().decode() if e.fp else "No response body"
+            raise Exception(f"Failed to PUT {path}: HTTP {e.code} - {e.reason}. {error_body}")
+
+    def list_triggers(self, active: bool | None = None) -> Dict[str, Any]:
+        """
+        List Zendesk triggers (business rules that run on ticket create/update).
+        """
+        try:
+            path = "triggers/active.json" if active else "triggers.json"
+            data = self._get_json(path)
+            triggers = data.get('triggers', [])
+            return {
+                'triggers': [{
+                    'id': t.get('id'),
+                    'title': t.get('title'),
+                    'active': t.get('active'),
+                    'position': t.get('position'),
+                    'conditions': t.get('conditions'),
+                    'actions': t.get('actions'),
+                    'category_id': t.get('category_id'),
+                    'created_at': t.get('created_at'),
+                    'updated_at': t.get('updated_at'),
+                } for t in triggers],
+                'count': data.get('count', len(triggers)),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to list triggers: {str(e)}")
+
+    def get_trigger(self, trigger_id: int) -> Dict[str, Any]:
+        """
+        Retrieve a single Zendesk trigger by its ID.
+        """
+        try:
+            data = self._get_json(f"triggers/{trigger_id}.json")
+            return data.get('trigger', {})
+        except Exception as e:
+            raise Exception(f"Failed to get trigger {trigger_id}: {str(e)}")
+
+    def list_automations(self, active: bool | None = None) -> Dict[str, Any]:
+        """
+        List Zendesk automations (business rules that run on a time-based schedule).
+        """
+        try:
+            path = "automations/active.json" if active else "automations.json"
+            data = self._get_json(path)
+            automations = data.get('automations', [])
+            return {
+                'automations': [{
+                    'id': a.get('id'),
+                    'title': a.get('title'),
+                    'active': a.get('active'),
+                    'position': a.get('position'),
+                    'conditions': a.get('conditions'),
+                    'actions': a.get('actions'),
+                    'created_at': a.get('created_at'),
+                    'updated_at': a.get('updated_at'),
+                } for a in automations],
+                'count': data.get('count', len(automations)),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to list automations: {str(e)}")
+
+    def get_automation(self, automation_id: int) -> Dict[str, Any]:
+        """
+        Retrieve a single Zendesk automation by its ID.
+        """
+        try:
+            data = self._get_json(f"automations/{automation_id}.json")
+            return data.get('automation', {})
+        except Exception as e:
+            raise Exception(f"Failed to get automation {automation_id}: {str(e)}")
+
+    def create_trigger(
+        self,
+        title: str,
+        conditions: Dict[str, Any],
+        actions: List[Dict[str, Any]],
+        active: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        Create a new Zendesk trigger (business rule that fires on ticket create/update).
+
+        Args:
+            title: Trigger title
+            conditions: Dict with 'all' and/or 'any' lists of condition objects,
+                e.g. {"all": [{"field": "update_type", "operator": "is", "value": "Create"}]}
+            actions: List of action objects, e.g. [{"field": "priority", "value": "normal"}]
+            active: Whether the trigger should be active on creation
+        """
+        try:
+            body = {
+                'trigger': {
+                    'title': title,
+                    'conditions': conditions,
+                    'actions': actions,
+                    'active': active,
+                }
+            }
+            data = self._post_json("triggers.json", body)
+            created = data.get('trigger', {})
+            return {
+                'id': created.get('id'),
+                'title': created.get('title'),
+                'active': created.get('active'),
+                'position': created.get('position'),
+                'conditions': created.get('conditions'),
+                'actions': created.get('actions'),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to create trigger: {str(e)}")
+
+    def list_sla_policies(self) -> Dict[str, Any]:
+        """
+        List Zendesk SLA policies (first-reply/next-reply/resolution time targets per condition).
+        """
+        try:
+            data = self._get_json("slas/policies.json")
+            policies = data.get('sla_policies', [])
+            return {
+                'sla_policies': [{
+                    'id': p.get('id'),
+                    'title': p.get('title'),
+                    'description': p.get('description'),
+                    'position': p.get('position'),
+                    'filter': p.get('filter'),
+                    'policy_metrics': p.get('policy_metrics'),
+                    'created_at': p.get('created_at'),
+                    'updated_at': p.get('updated_at'),
+                } for p in policies],
+                'count': len(policies),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to list SLA policies: {str(e)}")
+
+    def get_sla_policy(self, sla_policy_id: int) -> Dict[str, Any]:
+        """
+        Retrieve a single Zendesk SLA policy by its ID.
+        """
+        try:
+            data = self._get_json(f"slas/policies/{sla_policy_id}.json")
+            return data.get('sla_policy', {})
+        except Exception as e:
+            raise Exception(f"Failed to get SLA policy {sla_policy_id}: {str(e)}")
+
+    def reorder_sla_policies(self, sla_policy_ids: List[int]) -> Dict[str, Any]:
+        """
+        Reorder Zendesk SLA policies. Policies are evaluated top to bottom and the
+        first one whose filter matches a ticket governs it, so ids should be given
+        most-specific-first.
+        """
+        try:
+            self._put_json("slas/policies/reorder.json", {"sla_policy_ids": sla_policy_ids})
+            return self.list_sla_policies()
+        except Exception as e:
+            raise Exception(f"Failed to reorder SLA policies: {str(e)}")
+
+    def update_sla_policy(self, sla_policy_id: int, policy_metrics: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """
+        Replace the policy_metrics targets on an existing Zendesk SLA policy.
+        """
+        try:
+            body = {"sla_policy": {"policy_metrics": policy_metrics}}
+            data = self._put_json(f"slas/policies/{sla_policy_id}.json", body)
+            return data.get('sla_policy', data)
+        except Exception as e:
+            raise Exception(f"Failed to update SLA policy {sla_policy_id}: {str(e)}")
+
+    def get_ticket_metrics(self, ticket_id: int) -> Dict[str, Any]:
+        """
+        Retrieve the SLA/metrics record for a single ticket (reply times, SLA policy applied, breach status).
+        """
+        try:
+            data = self._get_json(f"tickets/{ticket_id}/metrics.json")
+            return data.get('ticket_metric', {})
+        except Exception as e:
+            raise Exception(f"Failed to get ticket metrics for {ticket_id}: {str(e)}")
+
+    def list_user_segments(self) -> Dict[str, Any]:
+        """
+        List Zendesk Help Center user segments (used to restrict section/article visibility).
+        """
+        try:
+            data = self._get_json("help_center/user_segments.json?per_page=100")
+            segments = data.get('user_segments', [])
+            return {
+                'user_segments': [{
+                    'id': s.get('id'),
+                    'name': s.get('name'),
+                    'user_type': s.get('user_type'),
+                    'organization_ids': s.get('organization_ids'),
+                    'tags': s.get('tags'),
+                    'group_ids': s.get('group_ids'),
+                } for s in segments],
+                'count': data.get('count', len(segments)),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to list user segments: {str(e)}")
+
+    def create_user_segment(
+        self,
+        name: str,
+        organization_ids: List[int] | None = None,
+        tags: List[str] | None = None,
+        user_type: str = 'signed_in_users',
+        group_ids: List[int] | None = None,
+    ) -> Dict[str, Any]:
+        """
+        Create a Zendesk Help Center user segment to restrict section/article visibility
+        (e.g. to a specific customer organization). user_type must be 'signed_in_users'
+        for org/tag/group-restricted segments ('everybody' ignores those filters).
+        """
+        try:
+            body = {
+                'user_segment': {
+                    'name': name,
+                    'user_type': user_type,
+                    'organization_ids': organization_ids or [],
+                    'tags': tags or [],
+                    'group_ids': group_ids or [],
+                }
+            }
+            data = self._post_json("help_center/user_segments.json", body)
+            return data.get('user_segment', {})
+        except Exception as e:
+            raise Exception(f"Failed to create user segment: {str(e)}")
+
+    def list_sections(self) -> List[Dict[str, Any]]:
+        """
+        List all Zendesk Help Center sections (use to get section IDs before creating articles).
+        """
+        try:
+            data = self._get_json("help_center/sections.json")
+            return [
+                {
+                    'id': s['id'],
+                    'name': s['name'],
+                    'description': s.get('description'),
+                    'category_id': s.get('category_id'),
+                    'locale': s.get('locale'),
+                    'html_url': s.get('html_url'),
+                }
+                for s in data.get('sections', [])
+            ]
+        except Exception as e:
+            raise Exception(f"Failed to list sections: {str(e)}")
+
+    def get_article(self, article_id: int) -> Dict[str, Any]:
+        """
+        Retrieve a single Zendesk Help Center article by its ID.
+        """
+        try:
+            data = self._get_json(f"help_center/articles/{article_id}.json")
+            a = data['article']
+            return {
+                'id': a['id'],
+                'title': a['title'],
+                'body': a.get('body'),
+                'section_id': a.get('section_id'),
+                'locale': a.get('locale'),
+                'draft': a.get('draft'),
+                'label_names': a.get('label_names'),
+                'user_segment_id': a.get('user_segment_id'),
+                'permission_group_id': a.get('permission_group_id'),
+                'html_url': a.get('html_url'),
+                'created_at': a.get('created_at'),
+                'updated_at': a.get('updated_at'),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to get article {article_id}: {str(e)}")
+
+    def create_article(
+        self,
+        section_id: int,
+        title: str,
+        body: str,
+        locale: str = 'en-us',
+        draft: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Create a new Zendesk Help Center article in a section.
+        """
+        try:
+            payload = {
+                'article': {
+                    'title': title,
+                    'body': body,
+                    'locale': locale,
+                    'draft': draft,
+                }
+            }
+            data = self._post_json(f"help_center/sections/{section_id}/articles.json", payload)
+            a = data['article']
+            return {
+                'id': a['id'],
+                'title': a['title'],
+                'body': a.get('body'),
+                'section_id': a.get('section_id'),
+                'locale': a.get('locale'),
+                'draft': a.get('draft'),
+                'html_url': a.get('html_url'),
+                'created_at': a.get('created_at'),
+                'updated_at': a.get('updated_at'),
+            }
+        except Exception as e:
+            raise Exception(f"Failed to create article in section {section_id}: {str(e)}")
+
+    def update_article(
+        self,
+        article_id: int,
+        title: str | None = None,
+        body: str | None = None,
+        draft: bool | None = None,
+        label_names: List[str] | None = None,
+        user_segment_id: int | None = None,
+        locale: str = 'en-us',
+    ) -> Dict[str, Any]:
+        """
+        Update the title, body, draft status, labels, or visibility restriction of an
+        existing Zendesk Help Center article.
+
+        title/body are locale-specific translation fields in the Zendesk API — the
+        article endpoint silently ignores them, so they're sent to the
+        translations/{locale} endpoint instead. draft/label_names/user_segment_id are
+        article-level fields and go to the article endpoint. label_names replaces the
+        article's entire label set (Zendesk API semantics), it does not append to
+        existing labels. user_segment_id restricts who can view the article (use
+        list_user_segments/create_user_segment to find or create one); pass None
+        explicitly only via a fresh article — the API has no "clear restriction" sentinel
+        distinct from "not provided" here, so to remove a restriction pass the id of an
+        "everybody" segment instead.
+        """
+        try:
+            translation_fields: Dict[str, Any] = {}
+            if title is not None:
+                translation_fields['title'] = title
+            if body is not None:
+                translation_fields['body'] = body
+            if translation_fields:
+                self._put_json(
+                    f"help_center/articles/{article_id}/translations/{locale}.json",
+                    {'translation': translation_fields},
+                )
+
+            article_fields: Dict[str, Any] = {}
+            if draft is not None:
+                article_fields['draft'] = draft
+            if label_names is not None:
+                article_fields['label_names'] = label_names
+            if user_segment_id is not None:
+                article_fields['user_segment_id'] = user_segment_id
+            if article_fields:
+                self._put_json(f"help_center/articles/{article_id}.json", {'article': article_fields})
+
+            if not translation_fields and not article_fields:
+                raise ValueError("At least one of title, body, draft, label_names, or user_segment_id must be provided.")
+
+            return self.get_article(article_id)
+        except Exception as e:
+            raise Exception(f"Failed to update article {article_id}: {str(e)}")
+
     def get_all_articles(self) -> Dict[str, Any]:
         """
         Fetch help center articles as knowledge base.
